@@ -85,6 +85,8 @@ void update(WS_data_t* data) {
      *  v = math.pi / (dt * 20)
      *  a = dt / (RC + dt)
      *  v_lp = a * v + (1.0 - a) * this.last_v
+     * 
+     *  wikipedia code reference
      *  https://en.wikipedia.org/wiki/Low-pass_filter#Simple_infinite_impulse_response_filter
      */
 

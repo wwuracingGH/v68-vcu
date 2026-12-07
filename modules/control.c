@@ -195,7 +195,7 @@ ADC_Mult_t CTRL_getADCMultiplers(const volatile ADC_Bounds_t* bounds) {
     return mult;
 }
 
-ControlReq_t CTRL_getCommand(const ADC_Mult_t* mult, const ControlParams_t* params, uint16_t bound) {
+ControlReq_t CTRL_getCommand(const ADC_Mult_t* mult, const ControlParams_t* params) {
     GPIOA->ODR &= ~(1 << 6);
     ADC_Block_t vals = CTRL_condense();
     GPIOA->ODR |= 1 << 6;
@@ -283,8 +283,8 @@ ControlReq_t CTRL_getCommand(const ADC_Mult_t* mult, const ControlParams_t* para
     int multiplier = ((params->max_torque << 16)/10000) + 1;
     /* could be a bitshift ig - i'll leave it up to gcc O3 */
     control_request.torque = (torquepercentage * multiplier) / 65536;
-    if (control_request.torque > bound) {
-        control_request.torque = bound;
+    if (control_request.torque > params->max_torque) {
+        control_request.torque = params->max_torque;
     }
 
     return control_request;

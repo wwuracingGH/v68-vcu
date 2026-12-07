@@ -83,7 +83,7 @@ void LIMIT_updateSlipController(const VehicleDynamicParams_t* params, int16_t la
     /* check if slip was the thing limiting torque last time or if it's close enough */
     if ((last_sl_limit - lastTorqueRequest) > 5) {
         /* this ideal torque should probably be pre-calculated */
-        float ideal_torque_estimator = params->drive_ratio * params->max_ax * params->vehicle_mass / params->drive_ratio;
+        float ideal_torque_estimator = params->drive_ratio * params->max_ax_pos * params->vehicle_mass / params->drive_ratio;
         
         /* if slip wasn't the thing limiting torque, very very slowly fade the torque request to the initial target with an IIR filter */
         slip_torque_estimator = slip_torque_estimator * decay + ideal_torque_estimator * (1.0 - decay);

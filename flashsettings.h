@@ -28,7 +28,8 @@
 #define DEFAULT_MAX_SPEED       45.3785f
 
 #define DEFAULT_SLIP_TARGET     0.1f
-#define DEFAULT_MAX_AX          13.7284f    /* gravity * 1.4 */
+#define DEFAULT_MAX_AX_NEG      13.7284f    /* gravity * 1.4 */
+#define DEFAULT_MAX_AX_POS      9.5000f     /* rough estimate */
 #define DEFAULT_MAX_AY          13.2381f    /* gravity * 1.4 */
 #define DEFAULT_RG_RAMP_STRT    1.67f       /* a bit more than 5 km/h as per the rules */
 #define DEFAULT_RG_RAMP_END     2.5f        /* like 9km/h */
@@ -37,7 +38,7 @@
 #define DEFAULT_SLIP_PID_KP     1.0f        /* idk */
 #define DEFAULT_SLIP_PID_KI     1.0f        /* idk */
 
-#define DEFAULT_CM200_EFFICIENCY { 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f}
+#define DEFAULT_CM200_EFFICIENCY { 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f, 0.94f }
 #define DEFAULT_SLCTRL_ENABLED  1
 #define DEFAULT_KWCTRL_ENABLED  1
 

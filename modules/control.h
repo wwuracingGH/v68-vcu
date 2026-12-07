@@ -118,6 +118,6 @@ ADC_Block_t CTRL_condense();
  * total brake pressure in bar
  * steering angle (maybe)
  */
-ControlReq_t CTRL_getCommand(const ADC_Mult_t* mult, const ControlParams_t* params, uint16_t bound);
+ControlReq_t CTRL_getCommand(const ADC_Mult_t* mult, const ControlParams_t* params);
 
 #endif

@@ -27,16 +27,22 @@
 #include "modules/logging.h"
 #include "modules/flash.h"
 #include "modules/control.h"
-#include "modules/dynamics.h"
 #include "modules/can.h"
+
+#include "modules/limiter.h"
+#include "modules/wheelspeed.h"
+#include "modules/dynamics.h"
+
 #include "vendor/printf/printf.h"
-#include "canDefinitions.h"
 
 #include "vendor/FreeRTOS-Kernel/include/FreeRTOS.h"
 #include "vendor/FreeRTOS-Kernel/include/task.h"
 
 #include "vendor/FreeRTOS-Kernel/include/timers.h"
 #include "vendor/FreeRTOS-Kernel/include/semphr.h"
+
+#include "vendor/v68-vsw-def/outputs/canDefinitions.h"
+#include "vendor/v68-vsw-def/errorDefinitions.h"
 
 #define INPUT_BUTTONID_RTD 0
 
@@ -59,7 +65,6 @@ const uint8_t   buttonNum     = 1;
 #define MC_WATCHDOG_ENABLED         1 /* drops out of ready to drive upon a fault */
 #define MC_ON_BABYSITTING           1 /* enables waiting for motor controller to get enabled */
 #define MC_RESET_LOOP               1 /* enables reset loop */
-#define IGNORE_BRAKES               0 /* ignores brakes when checking for rtd and plaus */
 
 /*
  * RESETABLE FAULTS
@@ -98,13 +103,12 @@ struct {
     ControlReq_t          last_ctrl_vec;
     VehicleDynamicState_t last_state_vec;
 
-    ADC_Block_t         adc_dat;
-    MC_HighSpeed        mc_hsmsg;
-    MC_FaultCodes       mc_faults;
-    MC_InternalStates   mc_istates;
-    MC_VoltageInfo      mc_vinfo;
-    DL_WheelSpeed       dl_wheelspeed;
-    DL_CarAcceleration  dl_accel;
+    ADC_Block_t             adc_dat;
+    CAN_INVFastInfo         mc_hsmsg;
+    CAN_INVFaultCodes       mc_faults;
+    CAN_INVInternalStates   mc_istates;
+    CAN_INVVoltageInfo      mc_vinfo;
+    CAN_DLAccelerometerData dl_accel;
 
     uint32_t last_can_timestamp1; /* any message, fdcan1 */
     uint32_t last_can_timestamp2; /* any message, fdcan2 */
@@ -115,26 +119,30 @@ struct {
     uint32_t mc_faults_timestamp;
     uint32_t mc_istates_timestamp;
     uint32_t mc_vinfo_timestamp;
-    uint32_t dl_wheelspeed_timestamp;
     uint32_t dl_accel_timestamp;
 } car_state;
 
 void clock_init();
 
+static uint64_t MC_allFaults() {
+    return ((uint64_t)car_state.mc_faults.PostFaultLo <<  0) |
+           ((uint64_t)car_state.mc_faults.PostFaultHi << 16) |
+           ((uint64_t)car_state.mc_faults.RunFaultLo  << 32) |
+           ((uint64_t)car_state.mc_faults.RunFaultHi  << 48);
+}
+
 static int MC_faulted() {
-    return car_state.mc_faults.postErrors || car_state.mc_faults.runtimeErrors;
+    return MC_allFaults() != 0;
 }
 
 static int MC_faultedR() {
-    uint64_t resettable = (MC_RESET_BITMASK & car_state.mc_faults.postErrors ||
-            (MC_RESET_BITMASK >> 32) & car_state.mc_faults.runtimeErrors);
-    uint64_t other = (~(MC_RESET_BITMASK) & car_state.mc_faults.postErrors ||
-            ~(MC_RESET_BITMASK >> 32) & car_state.mc_faults.runtimeErrors);
+    uint64_t resettable = MC_RESET_BITMASK & MC_allFaults();
+    uint64_t other = ~(MC_RESET_BITMASK) & MC_allFaults();
     return resettable && !other;
 }
 
-static void Shared_control();
-static void Shared_diagnostics();
+static void ProcessControl();
+static void SendDiagnostics();
 
 static void RTD_input();
 static void Idle_input();
@@ -158,18 +166,10 @@ void switch_state(VcuState_t next_state) {
     xSemaphoreTake(state_mutex, portMAX_DELAY);
     car_state.state = next_state;
     switch (next_state) {
-        case VCU_STATE_IDLE:
-            Idle_start();
-            break;
-        case VCU_STATE_MCINIT:
-            MCInit_start();
-            break;
-        case VCU_STATE_RTD:
-            RTD_start();
-            break;
-        case VCU_STATE_RESET:
-            Reset_start();
-            break;
+        case VCU_STATE_IDLE: Idle_start(); break;
+        case VCU_STATE_MCINIT: MCInit_start(); break;
+        case VCU_STATE_RTD: RTD_start(); break;
+        case VCU_STATE_RESET: Reset_start(); break;
     }
     xSemaphoreGive(state_mutex);
 }
@@ -189,10 +189,19 @@ const int mc_reset_period       =       50;
 CarParameters_t* car_params;
 ADC_Mult_t apps_mult = { 0 };
 
-MC_Command          command_msg         = {   0, 0, 1, 0, 0, 0, 0, 0};
-MC_ParameterCommand reset_msg           = {  20, 1, 0, 0, 0};
-MC_ParameterCommand enable_fastm_msg    = { 227, 1, 0, 0xFFFE, 0};
-MC_ParameterCommand shutup_msg          = { 148, 1, 0, 0b0001110011100111, 0xFFFF};
+CAN_INVCommandMessage   command_msg = { 
+    .INVDirectionCommand = 0,
+    .INVInverterDischarge = 0,
+    .INVInverterEnable = 0,
+    .INVRollingCounter = 0,
+    .INVSpeedModeEnable = 0,
+    .INVSpeedCommand = 0,
+    .INVTorqueCommand = 0
+};
+
+CAN_INVParameterCommand reset_msg           = { .INVParameterAddress = 20, .INVParameterRWCommand = 1, .INVParameterData = 0};
+CAN_INVParameterCommand enable_fastm_msg    = { .INVParameterAddress = 227, .INVParameterRWCommand = 1, .INVParameterData = 0xFFFE};
+CAN_INVParameterCommand shutup_msg          = { .INVParameterAddress = 148, .INVParameterRWCommand = 1, .INVParameterData = 0b0001110011100111};
 
 /* FreeRTOS */
 #define CAN_RX_TASK_STACK       512 /* 2KB per task */
@@ -293,7 +302,7 @@ static void CAN_rxTask(void* params) {
  * void Control_Task(void* params)
  * 
  * Wakes every control_period ms.
- * Shared_control
+ * ProcessControl
  * MC_sendCommand
  * MC_sendStop
  * MCInit_loop
@@ -302,7 +311,7 @@ static void Control_Task(void* params) {
 	(void)params;
     TickType_t last_wake = xTaskGetTickCount();
     for (;;) {
-        Shared_control();
+        ProcessControl();
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(control_period));
     }
 }
@@ -313,12 +322,12 @@ static void Command_Task(void* params) {
     TickType_t last_wake = xTaskGetTickCount();
     for (;;) {
         if (car_state.state == VCU_STATE_RTD) {
-            CAN_sendmessage(CTRL_CAN, MC_CANID_COMMAND, 8, (uint8_t*)&command_msg);
+            CAN_sendmessage(CTRL_CAN, CANID_INV_COMMAND_MESSAGE, 8, (uint8_t*)&command_msg);
         } else if (car_state.state != VCU_STATE_MCINIT) {
-            int ltr = command_msg.torqueCommand;
-            command_msg.torqueCommand = 0;
-            CAN_sendmessage(CTRL_CAN, MC_CANID_COMMAND, 8, (uint8_t*)&command_msg);
-            command_msg.torqueCommand = ltr;
+            int ltr = command_msg.INVTorqueCommand;
+            command_msg.INVTorqueCommand = 0;
+            CAN_sendmessage(CTRL_CAN, CANID_INV_COMMAND_MESSAGE, 8, (uint8_t*)&command_msg);
+            command_msg.INVTorqueCommand = ltr;
         } else {
             MCInit_loop();
         }
@@ -342,7 +351,7 @@ static void Diagnostic_Task(void* params) {
 	(void)params;
     TickType_t last_wake = xTaskGetTickCount();
     for (;;) {
-        Shared_diagnostics();
+        SendDiagnostics();
         _update_logging();
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(diagnostics_period));
     }
@@ -381,7 +390,6 @@ static void Input_Task(void* params) {
 /* ======= RTD Specific functionality ======= */
 static void RTD_start() {
     BUZZERON();
-    command_msg.inverterEnable = 1;
     xTimerStart(buzzer_timer, 0); /* Start the Buzzer timer*/
 }
 
@@ -397,15 +405,14 @@ static void RTD_input() {
 
 /* ======= Idle Specific Functionality ======== */
 static void Idle_start() {
-    command_msg.inverterEnable = 0;
+    command_msg.INVInverterEnable = 0;
 }
 
-/*TODO*/
 static void Idle_input() {
 	GPIO_Update(GetMS());
 
     /* check that it is in a state of hard braking before getting into rtd */
-    int braking = IGNORE_BRAKES || (car_state.last_ctrl_vec.brake_pressure > car_params->params.hard_braking);
+    int braking = (car_state.last_ctrl_vec.brake_pressure > car_params->params.hard_braking);
     if (braking && GPIO_buttonReleased(INPUT_BUTTONID_RTD) && car_state.last_valid_tr < 10) {
         GPIO_buttonConsume(INPUT_BUTTONID_RTD);
         if (MC_faultedR()) {
@@ -417,15 +424,17 @@ static void Idle_input() {
 }
 
 /* ====== Shared functionality ====== */
-static void Shared_diagnostics() {
-    CAN_sendmessage(DATA_CAN, VCU_CANID_APPS_RAW, 8, (uint8_t*)&car_state.adc_dat);
-    CAN_sendmessage(DATA_CAN, VCU_CANID_BPS_RAW, 4, (uint8_t*)&car_state.adc_dat.FBPS);
-    CAN_sendmessage(DATA_CAN, VCU_CANID_CTRL_VEC, 8, (uint8_t*)&car_state.last_ctrl_vec);
+static void SendDiagnostics() {
+    CAN_sendmessage(DATA_CAN, CANID_VCU_APPS_RAW, 8, (uint8_t*)&car_state.adc_dat);
+    CAN_sendmessage(DATA_CAN, CANID_VCU_BPS_RAW, 4, (uint8_t*)&car_state.adc_dat.FBPS);
+    CAN_sendmessage(DATA_CAN, CANID_VCU_CTRL_VEC, 8, (uint8_t*)&car_state.last_ctrl_vec);
 
     uint8_t state = car_state.state;
-    VCU_VCUState st = { state, car_state.fault_counter, car_state.plausibility_latch, car_state.last_valid_tr };
+    CAN_VCUVCUState st = { state, car_state.fault_counter, car_state.plausibility_latch, car_state.last_valid_tr };
 
-    CAN_sendmessage(DATA_CAN, VCU_CANID_VCU_STATE, 4, (uint8_t*)&st);
+    CAN_sendmessage(DATA_CAN, CANID_VCU_VCUSTATE, 4, (uint8_t*)&st);
+
+    CAN_sendmessage();
 }
 
 static void Shared_processCAN(CAN_Message_t* msg) {
@@ -436,116 +445,109 @@ static void Shared_processCAN(CAN_Message_t* msg) {
         car_state.last_can_timestamp2 = tick;
 
     switch (msg->id) {
-        case MC_CANID_HIGHSPEEDMESSAGE:
+        case CANID_INV_FAST_INFO:
             memcpy_32((uint32_t*)&car_state.mc_hsmsg, msg->data, 2);
             car_state.mc_hsmsg_timestamp = tick;
             break;
-        case DL_CANID_ACCEL:
+        case CANID_DL_ACCELEROMETERDATA:
             memcpy_32((uint32_t*)&car_state.dl_accel, msg->data, 2);
             car_state.dl_accel_timestamp = tick;
             break;
-        case DL_CANID_WHEELSPEED:
-            memcpy_32((uint32_t*)&car_state.dl_wheelspeed, msg->data, 2);
-            car_state.dl_wheelspeed_timestamp = tick;
-            break;
-        case MC_CANID_FAULTCODES:
+        case CANID_INV_FAULT_CODES:
             memcpy_32((uint32_t*)&car_state.mc_faults, msg->data, 2);
             car_state.mc_faults_timestamp = tick;
             break;
-        case MC_CANID_VOLTAGEINFO:
+        case CANID_INV_VOLTAGE_INFO:
             memcpy_32((uint32_t*)&car_state.mc_vinfo, msg->data, 2);
             car_state.mc_vinfo_timestamp = tick;
             break;
-        case MC_CANID_INTERNALSTATES:
+        case CANID_INV_INTERNAL_STATES:
             memcpy_32((uint32_t*)&car_state.mc_istates, msg->data, 2);
             car_state.mc_istates_timestamp = tick;
             break;
-        /* TODO: Reprogram/Reveal */
-        case VCU_CANID_PARAM_CHANGE:
-        	VCU_ParamSet* ps = (VCU_ParamSet*)msg->data;
-        	FLASH_storeVal(ps->id, ps->setValue, ps->write);
+        case CANID_VCU_PARAM_CHANGE:
+        	CAN_VCUParamChange* ps = (CAN_VCUParamChange*)msg->data;
+        	FLASH_storeVal(ps->ParameterChangeID, ps->ParameterChangeSetValue, ps->ParameterChangeWrite);
         	apps_mult = CTRL_getADCMultiplers(&car_params->adc_bounds);
         	break;
-        case VCU_CANID_PARAM_REQUEST:
-        	VCU_ParamReq* rq = (VCU_ParamReq*)msg->data;
-        	VCU_ParamReveal rv = { FLASH_getVal(rq->id), rq->id };
-        	CAN_sendmessage(msg->bus_id ? DATA_CAN : CTRL_CAN, VCU_CANID_PARAM_REVEAL, 6, (uint8_t*)&rv);
+        case CANID_VCU_PARAM_REQUEST:
+        	CAN_VCUParamRequest* rq = (CAN_VCUParamRequest*)msg->data;
+        	CAN_VCUParamReveal rv = { FLASH_getVal(rq->ParameterRequestID), rq->ParameterRequestID };
+        	CAN_sendmessage(msg->bus_id ? DATA_CAN : CTRL_CAN, CANID_VCU_PARAM_REVEAL, 6, (uint8_t*)&rv);
             break;
         default:
             break;
     }
 }
 
-static void Shared_control() {
-    const int fault_ignore     = 20;
-    const int fault_cutoff     = 80;
-    const int fault_multiplier = 65536 / (fault_cutoff - fault_ignore);
+/* 
+ * To be fixed later so it applies limiting
+ */
+static void ProcessControl() {
+    const int fault_power_ignore_counts     = 5;
+    const int fault_power_cutoff_counts     = 95;
+    const int fault_counter_max_counts      = 100;
+    const int fault_multiplier = 65536 / (fault_power_cutoff_counts - fault_power_ignore_counts);
 
-    int max_torque = car_params->params.max_torque;
-    ControlReq_t tr = CTRL_getCommand(&apps_mult, &car_params->params, max_torque);
+    ControlReq_t from_pedal = CTRL_getCommand(&apps_mult, &car_params->params);
 
-    /* the silly */
-    if (IGNORE_BRAKES) tr.flags &= ~(APPS_FAULT_PLAUS | APPS_FAULT_BSE);
-
-    if ((tr.flags & APPS_FAULT_PLAUS)) {
-        car_state.plausibility_latch = 1;
+    if ((from_pedal.flags & APPS_FAULT_PLAUS)) {
+        if (car_state.fault_counter > fault_counter_max_counts)
+            car_state.plausibility_latch = 1;
     } else if (car_state.plausibility_latch) {
-        if (tr.torque < (car_params->params.max_torque / 10)) {
+        if (from_pedal.torque < (car_params->params.max_torque / 10)) {
             car_state.plausibility_latch = 0;
         }
     }
 
-    if (!((tr.flags & 0xFF00) || car_state.plausibility_latch)) {
+    if (!((from_pedal.flags & 0xFF00) || car_state.plausibility_latch)) {
         car_state.fault_counter = 0;
-        car_state.last_valid_tr = tr.torque;
-        command_msg.torqueCommand = tr.torque;
+        car_state.last_valid_tr = from_pedal.torque;
+        command_msg.INVTorqueCommand = from_pedal.torque;
     } else {
-    	if (car_state.fault_counter < 100) {
+    	if (car_state.fault_counter < fault_counter_max_counts) {
     		car_state.fault_counter += control_period;
         }
 
-        if (car_state.fault_counter < fault_ignore) {
-            command_msg.torqueCommand = car_state.last_valid_tr;
-        } else if (car_state.fault_counter < fault_cutoff) {
-            int j = fault_multiplier * (fault_cutoff - car_state.fault_counter); /* 1092 ~= 2^16 / 60 */
-            command_msg.torqueCommand = (j * car_state.last_valid_tr) >> 16UL;
+        if (car_state.fault_counter < fault_power_ignore_counts) {
+            command_msg.INVTorqueCommand = car_state.last_valid_tr;
+        } else if (car_state.fault_counter < fault_power_cutoff_counts) {
+            int j = fault_multiplier * (fault_power_cutoff_counts - car_state.fault_counter); /* 1092 ~= 2^16 / 60 */
+            command_msg.INVTorqueCommand = (j * car_state.last_valid_tr) >> 16UL;
         } else {
-            command_msg.torqueCommand = 0;
+            command_msg.INVTorqueCommand = 0;
         }
     }
 
-    car_state.last_ctrl_vec = tr;
-    car_state.last_ctrl_vec.torque = command_msg.torqueCommand;
+    car_state.last_ctrl_vec = from_pedal;
+    car_state.last_ctrl_vec.torque = command_msg.INVTorqueCommand;
 
-    LOG("%d %d %d %d\n", command_msg.torqueCommand, car_state.fault_counter, tr.torque, tr.flags);
+    LOG("%d %d %d %d\n", command_msg.INVTorqueCommand, car_state.fault_counter, from_pedal.torque, from_pedal.flags);
 }
 
 /* ======= MC Init Specific Functionality ======= */
 static void MCInit_start() {
     // disable lockout
-    command_msg.inverterEnable = 1;
+    command_msg.INVInverterEnable = 1;
 }
 
 static void MCInit_loop() {
     /* Assuming this is fault protection */
-    if (car_state.mc_istates.vsmState == 7) {
+    if (car_state.mc_istates.VSMState == 7) {
         switch_state(VCU_STATE_IDLE);
-    } else if (car_state.mc_istates.vsmState == 6 || !MC_ON_BABYSITTING) {
+    } else if (car_state.mc_istates.VSMState == 6 || !MC_ON_BABYSITTING) {
         switch_state(VCU_STATE_RTD);
-    } else if (car_state.mc_istates.vsmState == 4) { /* failed to to turn on try again*/
+    } else if (car_state.mc_istates.VSMState == 4) { /* failed to to turn on try again*/
         MCInit_start();
     }
 }
 
-
-
 /* ======= Reset Specific Functionality ======== */
 static void Reset_start() {
-    CAN_sendmessage(CTRL_CAN, MC_CANID_PARAMCOM, 8, (uint8_t*)&reset_msg);
+    CAN_sendmessage(CTRL_CAN, CANID_INV_PARAMETER_COMMAND, 8, (uint8_t*)&reset_msg);
 }
 
 static void Reset_input() {
-    /*TODO: proper timestamps*/
 	GPIO_Update(GetMS());
 
     if (!MC_RESET_LOOP) {

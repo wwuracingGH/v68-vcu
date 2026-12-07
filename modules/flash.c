@@ -37,7 +37,8 @@ CarParameters_t default_vals = {
 		DEFAULT_DRIVE_RATIO,
 		DEFAULT_MAX_SPEED,
 		DEFAULT_SLIP_TARGET,
-		DEFAULT_MAX_AX,
+		DEFAULT_MAX_AX_POS,
+		DEFAULT_MAX_AX_NEG,
 		DEFAULT_MAX_AY,
 		DEFAULT_RG_RAMP_STRT,
 		DEFAULT_RG_RAMP_END,
@@ -75,6 +76,58 @@ void FLASH_Init() {
 	ParamPipe_MAX_TORQUE = &ram_values.params.max_torque;
 	ParamPipe_HARD_BRAKING = &ram_values.params.hard_braking;
 	ParamPipe_MAX_BRAKE_P = &ram_values.params.max_braking_pres;
+
+    ParamPipe_ACCELERATION_G = &ram_values.vdp.g;
+
+    ParamPipe_VEHICLE_MASS = &ram_values.vdp.vehicle_mass;
+    ParamPipe_TIRE_RADIUS = &ram_values.vdp.tire_radius;
+    ParamPipe_FINAL_DRIVE_RATIO = &ram_values.vdp.drive_ratio;
+    ParamPipe_MAX_SPEED_MS = &ram_values.vdp.max_speed;
+
+	ParamPipe_SLIPRATIO_TARGET = &ram_values.vdp.slip_ratio_target;
+	ParamPipe_MAX_ACCEL_Y = &ram_values.vdp.max_ay;
+	ParamPipe_MAX_ACCEL_X_Pos = &ram_values.vdp.max_ax_pos;
+	ParamPipe_MAX_ACCEL_X_Neg = &ram_values.vdp.max_ax_neg;
+	ParamPipe_REGEN_START = &ram_values.vdp.regen_speed_ramp_start;
+	ParamPipe_REGEN_END = &ram_values.vdp.regen_speed_ramp_end;
+	ParamPipe_MAX_POWER = &ram_values.vdp.max_power;
+	
+	ParamPipe_TORQUE_PID_KP = &ram_values.vdp.torque_pid_kp;
+	ParamPipe_TORQUE_PID_KI = &ram_values.vdp.torque_pid_ki;
+
+	ParamPipe_CM200_EFFICIENCY_0  = ram_values.vdp.cm200efficiency + 0;
+	ParamPipe_CM200_EFFICIENCY_1  = ram_values.vdp.cm200efficiency + 1;
+	ParamPipe_CM200_EFFICIENCY_2  = ram_values.vdp.cm200efficiency + 2;
+	ParamPipe_CM200_EFFICIENCY_3  = ram_values.vdp.cm200efficiency + 3;
+	ParamPipe_CM200_EFFICIENCY_4  = ram_values.vdp.cm200efficiency + 4;
+	ParamPipe_CM200_EFFICIENCY_5  = ram_values.vdp.cm200efficiency + 5;
+	ParamPipe_CM200_EFFICIENCY_6  = ram_values.vdp.cm200efficiency + 6;
+	ParamPipe_CM200_EFFICIENCY_7  = ram_values.vdp.cm200efficiency + 7;
+	ParamPipe_CM200_EFFICIENCY_8  = ram_values.vdp.cm200efficiency + 8;
+	ParamPipe_CM200_EFFICIENCY_9  = ram_values.vdp.cm200efficiency + 9;
+	ParamPipe_CM200_EFFICIENCY_10 = ram_values.vdp.cm200efficiency + 10;
+	ParamPipe_CM200_EFFICIENCY_11 = ram_values.vdp.cm200efficiency + 11;
+	ParamPipe_CM200_EFFICIENCY_12 = ram_values.vdp.cm200efficiency + 12;
+	ParamPipe_CM200_EFFICIENCY_13 = ram_values.vdp.cm200efficiency + 13;
+	ParamPipe_CM200_EFFICIENCY_14 = ram_values.vdp.cm200efficiency + 14;
+	ParamPipe_CM200_EFFICIENCY_15 = ram_values.vdp.cm200efficiency + 15;
+
+	ParamPipe_TORQUECURVE_0  = ram_values.params.torque_curve + 0;
+	ParamPipe_TORQUECURVE_1  = ram_values.params.torque_curve + 1;
+	ParamPipe_TORQUECURVE_2  = ram_values.params.torque_curve + 2;
+	ParamPipe_TORQUECURVE_3  = ram_values.params.torque_curve + 3;
+	ParamPipe_TORQUECURVE_4  = ram_values.params.torque_curve + 4;
+	ParamPipe_TORQUECURVE_5  = ram_values.params.torque_curve + 5;
+	ParamPipe_TORQUECURVE_6  = ram_values.params.torque_curve + 6;
+	ParamPipe_TORQUECURVE_7  = ram_values.params.torque_curve + 7;
+	ParamPipe_TORQUECURVE_8  = ram_values.params.torque_curve + 8;
+	ParamPipe_TORQUECURVE_9  = ram_values.params.torque_curve + 9;
+	ParamPipe_TORQUECURVE_10 = ram_values.params.torque_curve + 10;
+	ParamPipe_TORQUECURVE_11 = ram_values.params.torque_curve + 11;
+	ParamPipe_TORQUECURVE_12 = ram_values.params.torque_curve + 12;
+	ParamPipe_TORQUECURVE_13 = ram_values.params.torque_curve + 13;
+	ParamPipe_TORQUECURVE_14 = ram_values.params.torque_curve + 14;
+	ParamPipe_TORQUECURVE_15 = ram_values.params.torque_curve + 15;
 }
 
 /*

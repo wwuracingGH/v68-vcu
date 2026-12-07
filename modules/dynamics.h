@@ -9,7 +9,7 @@
 
 #include "modules/control.h"
 
-#define EFFICIENCY_LUT_LEN 32
+#define EFFICIENCY_LUT_LEN 16
 
 /* TODO */
 typedef struct {
@@ -22,7 +22,8 @@ typedef struct {
 
     float slip_ratio_target;
     float max_ay;
-    float max_ax;
+    float max_ax_pos;
+    float max_ax_neg;
     float regen_speed_ramp_start;
     float regen_speed_ramp_end;
     float max_power;

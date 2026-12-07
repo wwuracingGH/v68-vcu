@@ -88,3 +88,4 @@ void _flush() {
 void _update_logging() {
     if (_print_buffer.put_head != _print_buffer.append_head) _flush();
 }
+
