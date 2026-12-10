@@ -45,9 +45,9 @@ typedef uint8_t     MC_Byte;
 #define VCU_CANID_BPS_RAW              	   0x102
 #define VCU_CANID_CTRL_VEC                 0x103
 #define VCU_CANID_VCU_STATE            	   0x104
-#define VCU_CANID_PARAM_REVEAL             0x105
-#define VCU_CANID_PARAM_CHANGE             0x106
-#define VCU_CANID_PARAM_REQUEST            0x107
+#define VCU_CANID_PARAM_REVEAL             0x110 
+#define VCU_CANID_PARAM_CHANGE             0x111
+#define VCU_CANID_PARAM_REQUEST            0x112
 
 #define MC_CANID_TEMPERATURE1              0x0A0
 #define MC_CANID_TEMPERATURE2              0x0A1

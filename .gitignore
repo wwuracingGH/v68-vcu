@@ -3,3 +3,4 @@ a.elf
 *.o
 .settings/
 .vscode/
+*.d

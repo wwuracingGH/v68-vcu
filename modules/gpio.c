@@ -62,8 +62,7 @@ void GPIO_init() {
                  |  (MODE_ALTFUNC   << GPIO_MODER_MODE7_Pos)   /* STATUS LED R  */
                  |  (MODE_ALTFUNC   << GPIO_MODER_MODE9_Pos)   /* UART TX       */
                  |  (MODE_ALTFUNC   << GPIO_MODER_MODE10_Pos)  /* UART RX       */
-                 |  (MODE_ALTFUNC   << GPIO_MODER_MODE11_Pos)  /* CAN1 TX       */
-                 |  (MODE_ALTFUNC   << GPIO_MODER_MODE12_Pos)  /* CAN1 RX       */
+                    /* PA11/PA12 CAN1: configured in CAN_init (can.c) */
                  |  (MODE_ALTFUNC   << GPIO_MODER_MODE13_Pos)  /* SWD IO        */
                  |  (MODE_ALTFUNC   << GPIO_MODER_MODE14_Pos)  /* SWD CLK       */
                  |  (MODE_ALTFUNC   << GPIO_MODER_MODE15_Pos); /* IDK - keep this tho */
@@ -72,21 +71,16 @@ void GPIO_init() {
     GPIOA->OSPEEDR |= (3UL << GPIO_OSPEEDR_OSPEED6_Pos); /* Timing pin should be high speed */
     GPIOA->AFR[0] |= (2UL << GPIO_AFRL_AFSEL7_Pos);  /* TIM3 CH2 */
     GPIOA->AFR[1] |= (7UL << GPIO_AFRH_AFSEL9_Pos) | /* USART TX */
-                    (7UL << GPIO_AFRH_AFSEL10_Pos) | /* USART RX */
-                    (9UL << GPIO_AFRH_AFSEL11_Pos) | /* CAN1 TX  */
-                    (9UL << GPIO_AFRH_AFSEL12_Pos);  /* CAN1 RX  */
+                    (7UL << GPIO_AFRH_AFSEL10_Pos);  /* USART RX */
 
     GPIOB->MODER &= ~0xFFFFFFUL;
     GPIOB->MODER |= (MODE_ALTFUNC   << GPIO_MODER_MODE0_Pos)   /* STATUS LED G  */
                  |  (MODE_ALTFUNC   << GPIO_MODER_MODE1_Pos)   /* STATUS LED B  */
-                 |  (MODE_ALTFUNC   << GPIO_MODER_MODE5_Pos)   /* CAN2 TX       */
-                 |  (MODE_ALTFUNC   << GPIO_MODER_MODE6_Pos)   /* CAN2 RX       */
                  |  (MODE_OUTPUT    << GPIO_MODER_MODE10_Pos); /* BUZZER        */
+    /* PB5/PB13 CAN2: configured in CAN_init (can.c) */
 
     GPIOB->AFR[0] |= (2UL << GPIO_AFRL_AFSEL0_Pos) | /* TIM3 CH3 */
-                     (2UL << GPIO_AFRL_AFSEL1_Pos) | /* TIM3 CH4 */
-                     (9UL << GPIO_AFRL_AFSEL5_Pos) | /* CAN2 TX */
-                     (9UL << GPIO_AFRL_AFSEL6_Pos);  /* CAN2 RX */
+                     (2UL << GPIO_AFRL_AFSEL1_Pos);  /* TIM3 CH4 */
 
     GPIOB->PUPDR  = 0;
 

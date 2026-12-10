@@ -359,7 +359,7 @@ void Control_Task(void* params) {
         if (n % mc_command_period == 0) {
             if (state == VCU_STATE_RTD) 
                 MC_sendCommand();
-            else                        
+            else       
                 MC_sendStop();
             if (state == VCU_STATE_MCINIT) 
                 MCInit_loop();
@@ -702,6 +702,13 @@ void clock_init() { /* turns up the speed to 250mhz */
     /* hsi clock /= 8 */
     RCC->CR |= (3 << RCC_CR_HSIDIV_Pos);
 
+    /* HSE: 16 MHz oscillator module driving PH0 (same as PDB), digital bypass.
+     * HSEBYP and HSEEXT must be set while HSEON = 0. Clocks FDCAN1/2 directly (see can.h).
+     * Hangs here if the oscillator isn't running */
+    RCC->CR |= RCC_CR_HSEBYP | RCC_CR_HSEEXT;
+    RCC->CR |= RCC_CR_HSEON;
+    while (!(RCC->CR & RCC_CR_HSERDY));
+
     /* enable pll1, divide incoming by 2 */
     RCC->PLL1CFGR |= RCC_PLL1CFGR_PLL1PEN | RCC_PLL1CFGR_PLL1QEN | (2 << RCC_PLL1CFGR_PLL1M_Pos);
     /* set the pll1 src to hsi clock, input freq is 2 - 4 */
@@ -720,8 +727,8 @@ void clock_init() { /* turns up the speed to 250mhz */
     RCC->CFGR1 |= 0b11 << RCC_CFGR1_SW_Pos;
     while (!(RCC->CFGR1 & (0b11 << RCC_CFGR1_SWS_Pos)));
 
-    /* sets CAN source as PLL1 Q ); */
-    RCC->CCIPR5 |= 0b01 << RCC_CCIPR5_FDCANSEL_Pos;
+    /* FDCAN kernel clock = HSE (00): exact 16 MHz crystal oscillator, not the RC HSI */
+    RCC->CCIPR5 &= ~RCC_CCIPR5_FDCANSEL_Msk;
 }
 
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
